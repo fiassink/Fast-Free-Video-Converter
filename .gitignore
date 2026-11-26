@@ -1,0 +1,13 @@
+# build
+bin/
+obj/
+.pub/
+*.user
+
+# FFmpeg (158 MB — acima do limite de 100 MB por arquivo do GitHub)
+tools/
+VideoCompressor.exe
+
+# artefatos locais
+.freebuff/
+.cloud-attachments/
