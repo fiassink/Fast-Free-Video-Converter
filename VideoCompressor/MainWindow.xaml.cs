@@ -69,7 +69,8 @@ public partial class MainWindow : Window
         try { if (Directory.Exists(ThumbFolder)) Directory.Delete(ThumbFolder, true); } catch { }
 
         LoadSettings();
-        SimultaneousLabel.Text = $"{ParallelJobs} vídeos simultâneos · {Cores} núcleos · {DefaultThreads} threads cada";
+        FlowDirection = Loc.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        SimultaneousLabel.Text = Loc.Get("Simultaneous", ParallelJobs, Cores, DefaultThreads);
         UpdateQueueLabel();
 
         Loaded += async (_, _) => await DetectGpuAsync();
@@ -105,11 +106,8 @@ public partial class MainWindow : Window
 
     private static void ShowFfmpegMissing(Window owner)
     {
-        MessageBox.Show(owner,
-            "FFmpeg não encontrado.\n\nO aplicativo usa o FFmpeg que fica na pasta \"tools\", ao lado do executável:\n\n" +
-            Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg", "bin", "ffmpeg.exe") +
-            "\n\nCopie a pasta \"tools\" junto do VideoCompressor.exe e abra novamente.",
-            AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
+        var expected = Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg", "bin", "ffmpeg.exe");
+        MessageBox.Show(owner, Loc.Get("FfmpegMissing", expected), AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     // ---------- configurações salvas ----------
@@ -166,7 +164,7 @@ public partial class MainWindow : Window
         var ffmpeg = FfmpegPath;
         if (ffmpeg is null)
         {
-            GpuHint.Text = "FFmpeg não encontrado.";
+            GpuHint.Text = Loc.Get("FfmpegShort");
             return;
         }
 
@@ -182,10 +180,10 @@ public partial class MainWindow : Window
         GpuCheck.IsChecked = found is not null && settings.UseGpu;
         GpuHint.Text = found switch
         {
-            "h264_nvenc" => "GPU NVIDIA detectada (NVENC) — usa a placa de vídeo para converter mais rápido.",
-            "h264_qsv" => "GPU Intel detectada (Quick Sync) — usa a placa de vídeo para converter mais rápido.",
-            "h264_amf" => "GPU AMD detectada (AMF) — usa a placa de vídeo para converter mais rápido.",
-            _ => "Nenhuma GPU compatível encontrada — a conversão usa todos os núcleos do processador.",
+            "h264_nvenc" => Loc.Get("GpuNvidia"),
+            "h264_qsv" => Loc.Get("GpuIntel"),
+            "h264_amf" => Loc.Get("GpuAmd"),
+            _ => Loc.Get("GpuNone"),
         };
     }
 
@@ -223,11 +221,11 @@ public partial class MainWindow : Window
     {
         InputLabel.Text = videos.Count switch
         {
-            0 => "Nenhum vídeo selecionado",
-            1 => "1 vídeo na fila",
-            _ => $"{videos.Count} vídeos na fila",
+            0 => Loc.Get("NoVideo"),
+            1 => Loc.Get("OneVideoQueue"),
+            _ => Loc.Get("ManyVideoQueue", videos.Count),
         };
-        QueueStatus.Text = videos.Count == 1 ? "1 vídeo" : $"{videos.Count} vídeos";
+        QueueStatus.Text = videos.Count == 1 ? Loc.Get("OneVideo") : Loc.Get("ManyVideos", videos.Count);
     }
 
     private void UpdateOverall()
@@ -250,8 +248,8 @@ public partial class MainWindow : Window
             TaskbarItemInfo.ProgressValue = Math.Clamp(percent / 100d, 0, 1);
         }
         QueueStatus.Text = active > 0
-            ? $"{done} de {total} prontos · {active} convertendo · {percent}%"
-            : $"{done} de {total} prontos · {percent}%";
+            ? Loc.Get("OverallProgressActive", done, total, active, percent)
+            : Loc.Get("OverallProgressIdle", done, total, percent);
     }
 
     private void SetVideo(VideoJob video, string status, double progress)
@@ -269,7 +267,7 @@ public partial class MainWindow : Window
         if (busy) return;
         var dialog = new OpenFileDialog
         {
-            Filter = "Vídeos|*.mp4;*.mkv;*.mov;*.avi;*.webm;*.m4v;*.wmv;*.ts;*.mts;*.m2ts;*.3gp|Todos os arquivos|*.*",
+            Filter = Loc.Get("VideoFilter"),
             Multiselect = true,
         };
         if (dialog.ShowDialog() != true) return;
@@ -322,7 +320,7 @@ public partial class MainWindow : Window
             var jobs = new VideoJob?[paths.Length];
             // Lê os metadados em paralelo para que centenas de vídeos não travem a janela.
             using var gate = new SemaphoreSlim(Math.Clamp(Cores, 2, 8));
-            if (paths.Length > 1) ChooseButton.Content = $"Lendo vídeos… 0/{paths.Length}";
+            if (paths.Length > 1) ChooseButton.Content = Loc.Get("Reading", 0, paths.Length);
             await Task.WhenAll(paths.Select((path, index) => Task.Run(async () =>
             {
                 await gate.WaitAsync();
@@ -340,7 +338,7 @@ public partial class MainWindow : Window
 
                 var current = Interlocked.Increment(ref probed[0]);
                 if (paths.Length > 1)
-                    Post(() => ChooseButton.Content = $"Lendo vídeos… {current}/{paths.Length}");
+                    Post(() => ChooseButton.Content = Loc.Get("Reading", current, paths.Length));
             })));
 
             foreach (var job in jobs)
@@ -355,13 +353,13 @@ public partial class MainWindow : Window
                 var sample = string.Join("\n", ignored.Take(8).Select(name => "• " + name));
                 var more = ignored.Count > 8 ? $"\n… e mais {ignored.Count - 8}." : "";
                 MessageBox.Show(this,
-                    $"{ignored.Count} arquivo(s) ignorado(s): não foi possível ler a duração ou encontrar uma faixa de vídeo.\n\n{sample}{more}",
+                    Loc.Get("Ignored", ignored.Count) + "\n\n" + sample + more,
                     AppName, MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Erro ao ler os vídeos:\n\n{ex.Message}", AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, Loc.Get("ReadError", ex.Message), AppName, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -441,7 +439,7 @@ public partial class MainWindow : Window
 
     private void Folder_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Escolher pasta de destino" };
+        var dialog = new OpenFolderDialog { Title = Loc.Get("ChooseFolderTitle") };
         if (dialog.ShowDialog() == true) OutputBox.Text = dialog.FolderName;
     }
 
@@ -456,7 +454,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Não foi possível abrir a pasta:\n\n{ex.Message}", AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, Loc.Get("OpenFolderError", ex.Message), AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -480,7 +478,7 @@ public partial class MainWindow : Window
         if (busy) return;
         if (videos.Count == 0)
         {
-            MessageBox.Show(this, "Adicione pelo menos um vídeo.", AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Loc.Get("NeedVideos"), AppName, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var ffmpeg = FfmpegPath;
@@ -489,7 +487,7 @@ public partial class MainWindow : Window
         var folder = OutputBox.Text.Trim();
         if (folder.Length == 0)
         {
-            MessageBox.Show(this, "Escolha a pasta de destino.", AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Loc.Get("NeedFolder"), AppName, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         try
@@ -499,7 +497,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Não foi possível usar a pasta de destino:\n\n{ex.Message}", AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, Loc.Get("FolderError", ex.Message), AppName, MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 
@@ -513,7 +511,7 @@ public partial class MainWindow : Window
         snapshot = videos.ToArray();
         foreach (var video in snapshot)
         {
-            video.Status = "Na fila";
+            video.Status = Loc.Get("Queued");
             video.Progress = 0;
             video.ErrorDetail = "";
         }
@@ -541,7 +539,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Erro durante a conversão:\n\n{ex.Message}", AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, Loc.Get("ConvertError", ex.Message), AppName, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -551,7 +549,7 @@ public partial class MainWindow : Window
             {
                 foreach (var video in snapshot)
                 {
-                    if (video.Status != "Na fila") continue;
+                    if (video.Status != Loc.Get("Queued")) continue;
                     Interlocked.Increment(ref state.Cancelled);
                     SetVideo(video, "Cancelado", 0);
                 }
@@ -583,10 +581,7 @@ public partial class MainWindow : Window
             if (!drive.IsReady || drive.AvailableFreeSpace >= needed) return true;
 
             MessageBox.Show(this,
-                $"Espaço insuficiente em {drive.Name}\n\n" +
-                $"Livre: {HumanSize(drive.AvailableFreeSpace)}\n" +
-                $"Estimativa necessária: {HumanSize(needed)}\n\n" +
-                "Libere espaço em disco ou escolha outra pasta e tente novamente.",
+                Loc.Get("DiskFull", drive.Name, HumanSize(drive.AvailableFreeSpace), HumanSize(needed)),
                 AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
@@ -608,7 +603,7 @@ public partial class MainWindow : Window
         if (cancelRequested)
         {
             Interlocked.Increment(ref state.Cancelled);
-            SetVideo(video, "Cancelado", 0);
+            SetVideo(video, Loc.Get("Cancelled"), 0);
             return;
         }
 
@@ -620,15 +615,15 @@ public partial class MainWindow : Window
             reserved.Add(target);
         }
 
-        SetVideo(video, "Preparando…", 0);
+        SetVideo(video, Loc.Get("Preparing"), 0);
         try
         {
             if (!File.Exists(video.Path))
             {
                 TryDelete(target);
                 Interlocked.Increment(ref state.Failed);
-                Post(() => video.ErrorDetail = "O arquivo original não existe mais.");
-                SetVideo(video, "Arquivo não encontrado", 0);
+                Post(() => video.ErrorDetail = Loc.Get("FileMissingDetail"));
+                SetVideo(video, Loc.Get("FileMissing"), 0);
                 return;
             }
 
@@ -642,11 +637,11 @@ public partial class MainWindow : Window
             foreach (var arg in BuildArguments(video, options, target, threads)) psi.ArgumentList.Add(arg);
 
             using var process = new Process { StartInfo = psi };
-            if (!process.Start()) throw new InvalidOperationException("Não foi possível iniciar o FFmpeg.");
+            if (!process.Start()) throw new InvalidOperationException(Loc.Get("FfmpegStart"));
             lock (processLock) activeProcesses.Add(process);
             try
             {
-                SetVideo(video, "Convertendo… 0%", 0);
+                SetVideo(video, Loc.Get("Converting", 0), 0);
 
                 // Guarda as últimas linhas do FFmpeg para explicar falhas ao usuário.
                 var errors = new Queue<string>();
@@ -679,9 +674,9 @@ public partial class MainWindow : Window
                     lastPercent = (int)percent;
 
                     var suffix = speed > 0
-                        ? $" · {speed:0.0}× · faltam {EtaText(video.Duration * (1 - percent / 100d) / speed)}"
+                        ? Loc.Get("ProgressSuffix", speed, EtaText(video.Duration * (1 - percent / 100d) / speed))
                         : "";
-                    SetVideo(video, $"Convertendo… {percent:0}%{suffix}", percent);
+                    SetVideo(video, Loc.Get("Converting", $"{percent:0}") + suffix, percent);
                 }
 
                 await process.WaitForExitAsync();
@@ -692,7 +687,7 @@ public partial class MainWindow : Window
                 {
                     TryDelete(target);
                     Interlocked.Increment(ref state.Cancelled);
-                    SetVideo(video, "Cancelado", 0);
+                    SetVideo(video, Loc.Get("Cancelled"), 0);
                 }
                 else if (exitCode == 0)
                 {
@@ -702,14 +697,14 @@ public partial class MainWindow : Window
                     {
                         TryDelete(target);
                         Interlocked.Increment(ref state.Kept);
-                        SetVideo(video, $"Original mantido · o novo arquivo ficaria maior ({HumanSize(size)} vs {HumanSize(source)})", 100);
+                        SetVideo(video, Loc.Get("KeptOriginal", HumanSize(size), HumanSize(source)), 100);
                     }
                     else
                     {
                         Interlocked.Increment(ref state.Succeeded);
                         Interlocked.Add(ref state.SourceBytes, source);
                         Interlocked.Add(ref state.OutputBytes, size);
-                        SetVideo(video, $"Concluído · {HumanSize(source)} → {HumanSize(size)}{DeltaText(source, size)}", 100);
+                        SetVideo(video, Loc.Get("Completed", HumanSize(source), HumanSize(size), DeltaText(source, size)), 100);
                     }
                 }
                 else
@@ -720,7 +715,7 @@ public partial class MainWindow : Window
                     lock (errors) detail = string.Join("\n", errors.Where(l => !l.StartsWith("frame=", StringComparison.Ordinal)));
                     var text = Trim(detail);
                     Post(() => video.ErrorDetail = text);
-                    SetVideo(video, $"Falha na conversão (código {exitCode})", 0);
+                    SetVideo(video, Loc.Get("ConvertFailed", exitCode), 0);
                 }
             }
             finally
@@ -733,16 +728,16 @@ public partial class MainWindow : Window
             TryDelete(target);
             Interlocked.Increment(ref state.Failed);
             Post(() => video.ErrorDetail = ex.Message);
-            SetVideo(video, $"Falha: {ex.Message}", 0);
+            SetVideo(video, Loc.Get("Failed", ex.Message), 0);
         }
     }
 
     private void ShowSummary(RunState state)
     {
-        var parts = new List<string> { $"{state.Succeeded} concluído(s)" };
-        if (state.Kept > 0) parts.Add($"{state.Kept} mantido(s) no original");
-        if (state.Failed > 0) parts.Add($"{state.Failed} falha(s)");
-        if (state.Cancelled > 0) parts.Add($"{state.Cancelled} cancelado(s)");
+        var parts = new List<string> { Loc.Get("Done", state.Succeeded) };
+        if (state.Kept > 0) parts.Add(Loc.Get("Kept", state.Kept));
+        if (state.Failed > 0) parts.Add(Loc.Get("Failures", state.Failed));
+        if (state.Cancelled > 0) parts.Add(Loc.Get("CancelledCount", state.Cancelled));
 
         var summary = string.Join(" · ", parts);
         if (state.OutputBytes > 0 && state.SourceBytes > 0)
@@ -761,7 +756,7 @@ public partial class MainWindow : Window
 
         var detail = string.Join("\n\n", failures.Select(v =>
             $"• {v.FileName}\n{(string.IsNullOrWhiteSpace(v.ErrorDetail) ? v.Status : v.ErrorDetail)}"));
-        MessageBox.Show(this, $"{state.Failed} arquivo(s) não puderam ser convertidos:\n\n{detail}",
+        MessageBox.Show(this, Loc.Get("FailuresTitle", state.Failed, detail),
             AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
@@ -872,10 +867,12 @@ public partial class MainWindow : Window
 
     private static string EtaText(double seconds)
     {
-        if (seconds <= 0) return "quase pronto";
-        if (seconds < 60) return $"~{seconds:0} s";
+        if (seconds <= 0) return Loc.Get("AlmostDone");
+        if (seconds < 60) return Loc.Get("EtaSeconds", Math.Round(seconds));
         var span = TimeSpan.FromSeconds(seconds);
-        return span.TotalHours >= 1 ? $"~{(int)span.TotalHours} h {span.Minutes:00} min" : $"~{span.Minutes} min";
+        return span.TotalHours >= 1
+            ? Loc.Get("EtaHours", (int)span.TotalHours, span.Minutes)
+            : Loc.Get("EtaMinutes", span.Minutes);
     }
 
     private static string DeltaText(long source, long output)
@@ -1018,7 +1015,7 @@ public partial class MainWindow : Window
     {
         SaveSettings();
         if (!busy) return;
-        var answer = MessageBox.Show(this, "Há uma conversão em andamento.\n\nCancelar e sair?", AppName,
+        var answer = MessageBox.Show(this, Loc.Get("ClosingConfirm"), AppName,
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) { e.Cancel = true; return; }
 
@@ -1064,7 +1061,7 @@ public partial class MainWindow : Window
     public sealed class VideoJob : INotifyPropertyChanged
     {
         private double progress;
-        private string status = "Na fila";
+        private string status = Loc.Get("Queued");
         private string errorDetail = "";
         private bool canConfigure = true;
         private ImageBrush? thumbnail;
@@ -1092,7 +1089,7 @@ public partial class MainWindow : Window
                 var detail = $"{Width} × {Height}";
                 if (OriginalBytes > 0) detail += $" · {HumanSize(OriginalBytes)}";
                 if (IsHdr) detail += " · HDR";
-                return "Original: " + detail;
+                return Loc.Get("OriginalLabel") + detail;
             }
         }
 

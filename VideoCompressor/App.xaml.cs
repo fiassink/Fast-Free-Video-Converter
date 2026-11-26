@@ -17,7 +17,7 @@ public partial class App : Application
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         MessageBox.Show(
-            $"Ocorreu um erro inesperado:\n\n{e.Exception.Message}",
+            Loc.Get("UnexpectedError", e.Exception.Message),
             "Fast Free Video Converter",
             MessageBoxButton.OK,
             MessageBoxImage.Error);

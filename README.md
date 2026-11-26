@@ -1,34 +1,71 @@
 # Fast Free Video Converter
 
-Compactador de vídeos para Windows, em WPF (.NET 8), com interface em português e conversão paralela aproveitando todos os núcleos do processador. Todo o processamento é local — nada é enviado para a internet.
+A free, local video compressor for Windows. Drop in a batch of videos, pick a quality and let it work: everything runs on your own machine, with no uploads, no accounts, no ads and no telemetry.
 
-## Recursos
+Built with WPF on .NET 8 and driven by FFmpeg.
 
-- **Conversão em paralelo** — vários vídeos ao mesmo tempo, dividindo os núcleos entre eles (com um único vídeo, usa todos os núcleos).
-- **Aceleração por GPU** quando disponível (NVIDIA NVENC, Intel Quick Sync, AMD AMF), com detecção automática e queda para CPU.
-- **HDR → SDR** com tonemap (zscale/tonemap).
-- **Comparação antes/depois** de tamanho e opção de manter o original quando o resultado ficaria maior.
-- **Arrastar e soltar** arquivos e pastas, miniaturas na fila, progresso com velocidade e ETA.
-- **Perfis de velocidade** (rápida/equilibrada/máxima qualidade) e **alvo por tamanho em MB**.
-- Áudio AAC é copiado sem reencodar; apenas a primeira faixa é mantida.
-- Nunca sobrescreve arquivos: usa o sufixo `_compactado` e numera duplicados.
-- Preferências (pasta, qualidade, velocidade, GPU) salvas em `%APPDATA%\FastFreeVideoConverter\settings.json`.
+## Why this one
 
-## Requisitos
+Most "video compressor" apps either upload your files to a server, watermark the result, or run one conversion at a time. This one is a small Windows desktop tool that:
 
-- Windows 10/11 x64
-- [.NET 8 SDK](https://dotnet.microsoft.com/download) para compilar
-- **FFmpeg** em `tools\ffmpeg\bin\ffmpeg.exe` — não incluído no repositório porque o binário tem ~158 MB, acima do limite de 100 MB por arquivo do GitHub.
-  Sugestão: builds do [BtbN](https://github.com/BtbN/FFmpeg-Builds/releases) (`ffmpeg-master-latest-win64-gpl.zip`); copie `ffmpeg.exe` para `tools\ffmpeg\bin\`.
+- **uses all of your CPU** — several videos are converted in parallel with the cores split between them, and a single video gets every core;
+- **uses your GPU when it can** — NVIDIA NVENC, Intel Quick Sync and AMD AMF are detected with a real test encode at startup, with automatic fallback to the CPU (`libx264`);
+- **tells you what happened** — each file shows `2.5 MB → 1.3 MB (−46%)` when it finishes, and you can refuse results that would end up bigger than the original;
+- **never destroys anything** — output files are always new files (`<name>_compactado.mp4`, numbered if needed), partial files are removed on failure or cancel.
 
-## Compilar e executar
+## Features
+
+- **Parallel batch conversion** with per-file progress, live speed and ETA.
+- **GPU acceleration** (NVENC / QSV / AMF) with automatic detection and CPU fallback.
+- **HDR → SDR tone mapping** using `zscale` + `tonemap` (Hable), also when downscaling.
+- **Quality control** by CRF (18 / 22 / 26 / 30) plus speed presets (fast, balanced, best quality).
+- **Target file size** in MB — computes the video bitrate so the result fits the limit.
+- **Before/after comparison** per file and a total for the run; optional *keep the original if the result would be bigger*.
+- **Drag & drop** files or whole folders; thumbnails are generated for every item in the queue.
+- **Localized UI in 11 languages**, following the Windows display language, with right-to-left layout for Arabic and Urdu.
+- **Remembers your settings** (folder, quality, speed, target size, GPU and keep-original) in `%APPDATA%\FastFreeVideoConverter\settings.json`.
+- **Taskbar progress** while converting, flashing taskbar button when the batch ends.
+- **Disk space check** before starting, based on the size of the selected files.
+- **Clear failure messages** — the last lines of FFmpeg's stderr are shown instead of a bare exit code.
+- **Audio** — only the first audio track is kept; when it is already AAC it is copied, not re-encoded.
+
+## How it works
+
+1. **Probe.** Each selected file is inspected with FFmpeg (`-i`) to read duration, resolution, size, color metadata (HDR) and the audio codec. Files without a video stream are reported and skipped.
+2. **Plan.** The queue is split between a number of workers equal to `min(cores / 4, 8)`, capped by the number of files; each worker gets `cores / workers` threads, so a single file uses every core.
+3. **Convert.** Each worker runs one FFmpeg process at a time with `-progress pipe:1`, so the UI can show percentage, speed (`3.8×`) and a time estimate. Cancelling kills the process tree and deletes the partial file.
+4. **Report.** The output is measured and compared with the source; if it would be bigger and the option is on, the new file is removed and the original is kept.
+
+## Requirements
+
+- Windows 10 or 11, x64
+- [.NET 8 SDK](https://dotnet.microsoft.com/download) (to build from source)
+- **FFmpeg** at `tools\ffmpeg\bin\ffmpeg.exe`, next to the executable
+
+### About the FFmpeg binary
+
+FFmpeg is **not** committed here: the Windows binary is about 158 MB, over GitHub's 100 MB per-file limit. Get a build from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases) (`ffmpeg-master-latest-win64-gpl.zip`) and place it like this:
+
+```
+Fast Free Video Converter/
+├── VideoCompressor.exe
+└── tools/
+    └── ffmpeg/
+        └── bin/
+            └── ffmpeg.exe
+```
+
+Without the folder the app still opens and shows the exact path it expects.
+
+## Build and run
 
 ```bash
-dotnet build VideoCompressor/VideoCompressor.csproj -c Release
+git clone https://github.com/fiassink/Fast-Free-Video-Converter.git
+cd Fast-Free-Video-Converter
 dotnet run --project VideoCompressor/VideoCompressor.csproj
 ```
 
-## Gerar o executável único
+## Publish the single executable
 
 ```bash
 dotnet publish VideoCompressor/VideoCompressor.csproj -c Release -r win-x64 --self-contained true \
@@ -36,17 +73,45 @@ dotnet publish VideoCompressor/VideoCompressor.csproj -c Release -r win-x64 --se
   -p:DebugType=None -p:EnableCompressionInSingleFile=true -o .pub
 ```
 
-Copie `.pub\VideoCompressor.exe` para a raiz, mantendo a pasta `tools` ao lado do executável.
+Copy `.pub\VideoCompressor.exe` to the project root and keep the `tools` folder next to it. The result is one ~72 MB self-contained file: no .NET installation needed on the target machine.
 
-## Comando de conversão usado
+## Languages
+
+The UI follows the Windows display language. Supported: **English, Português (Brasil), Español, 中文（简体）, हिन्दी, العربية, Français, বাংলা, Русский, Bahasa Indonesia, اردو** — Arabic and Urdu are rendered right-to-left. Any other system language falls back to **English**.
+
+Translations live in `VideoCompressor/Localization.cs`; every UI string is referenced by a key (`{loc:T AddVideos}` in XAML, `Loc.Get("AddVideos")` in code).
+
+## Output rules
+
+- File name: `<original name>_compactado.mp4`, then `_compactado (2).mp4`, `(3)`… if it exists.
+- Existing files are **never** overwritten.
+- The output container is always MP4 (H.264 + AAC), which plays on Windows, Android, iOS, smart TVs and browsers.
+- Progress goes to 100% only on success; failures and cancellations reset the bar and remove the partial file.
+
+## Project structure
 
 ```
-ffmpeg -y -nostdin -i <origem> -map 0:v:0 -map 0:a:0? -map_metadata -1 -map_chapters -1 \
-  -vf <filtros> -c:v libx264 -preset medium -crf 26 -pix_fmt yuv420p \
-  -colorspace bt709 -color_trc bt709 -color_primaries bt709 \
-  -c:a aac -b:a 160k -movflags +faststart -threads <n> <destino>
+VideoCompressor/
+├── App.xaml               # theme: colors, cards, buttons, text fields, combo boxes, checkboxes, scroll bars
+├── App.xaml.cs            # global exception handler
+├── MainWindow.xaml        # layout and the queue item template
+├── MainWindow.xaml.cs     # probing, queue, parallel workers, FFmpeg arguments, settings
+├── Localization.cs        # 11 language tables + the {loc:T} markup extension
+└── Assets/app-icon.ico    # multi-resolution icon (16–256 px)
 ```
 
-## Licença
+## Troubleshooting
 
-O FFmpeg utilizado é um build **GPLv3**: distribuir o executável junto com o FFmpeg exige respeitar os termos dessa licença.
+| Symptom | Cause / fix |
+| --- | --- |
+| "FFmpeg not found" | The `tools` folder is not next to the executable, or the exe was copied alone. |
+| "No compatible GPU found" | No NVENC/QSV/AMF device, outdated driver, or the GPU is busy — the app then uses the CPU. |
+| A file is skipped when added | No video stream, unreadable duration, or the file is still being written by another program. |
+| Result is bigger than the original | The source was already heavily compressed; use a higher CRF (30) or the MB limit, or keep the "keep the original" option on. |
+| Windows SmartScreen warning | The executable is not code-signed. Choose "More info → Run anyway". |
+
+## License
+
+The application source is provided as-is for personal and educational use.
+
+The bundled FFmpeg is a **GPLv3** build: if you redistribute an executable together with FFmpeg, that distribution has to comply with the GPL.
