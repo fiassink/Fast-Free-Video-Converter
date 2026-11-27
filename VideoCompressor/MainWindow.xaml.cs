@@ -77,8 +77,16 @@ public partial class MainWindow : Window
         VersionLabel.Text = "v" + (assembly.GetName().Version?.ToString(3) ?? "0.0.1");
         VersionLabel.ToolTip = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         UpdateQueueLabel();
+        SourceInitialized += (_, _) => ApplyTitleBarTheme();
 
-        Loaded += async (_, _) => await DetectGpuAsync();
+        Loaded += async (_, _) =>
+        {
+            await DetectGpuAsync();
+            // Reabre a fila da última sessão.
+            if (settings.Queue is { Length: > 0 } restored && FfmpegPath is not null)
+                await AddFilesAsync(restored, quiet: true);
+        };
+
     }
 
     // ---------- infraestrutura ----------
@@ -124,6 +132,7 @@ public partial class MainWindow : Window
         public int PresetIndex { get; set; } = 1;
         public string TargetSize { get; set; } = "";
         public bool UseGpu { get; set; } = true;
+        public string[] Queue { get; set; } = [];
         public string? GpuEncoder { get; set; }
         public DateTimeOffset? GpuProbedAt { get; set; }
         public bool KeepOriginalWhenBigger { get; set; } = true;
@@ -158,6 +167,7 @@ public partial class MainWindow : Window
             settings.TargetSize = TargetSizeBox.Text.Trim();
             settings.UseGpu = GpuCheck.IsChecked == true;
             settings.KeepOriginalWhenBigger = KeepOriginalCheck.IsChecked == true;
+            settings.Queue = videos.Select(video => video.Path).ToArray();
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -332,7 +342,7 @@ public partial class MainWindow : Window
         if (files.Count > 0) await AddFilesAsync(files.ToArray());
     }
 
-    private async Task AddFilesAsync(string[] incoming)
+    private async Task AddFilesAsync(string[] incoming, bool quiet = false)
     {
         if (busy) return;
         var ffmpeg = FfmpegPath;
@@ -384,7 +394,7 @@ public partial class MainWindow : Window
                 _ = LoadThumbnailAsync(job, ffmpeg);
             }
 
-            if (ignored.Count > 0)
+            if (!quiet && ignored.Count > 0)
             {
                 var sample = string.Join("\n", ignored.Take(8).Select(name => "• " + name));
                 var more = ignored.Count > 8 ? $"\n… e mais {ignored.Count - 8}." : "";
@@ -408,6 +418,7 @@ public partial class MainWindow : Window
             ChooseButton.Content = previousContent;
             SetBusy(false, allowCancel: false);
             UpdateQueueLabel();
+            SaveSettings();
         }
     }
 
@@ -468,6 +479,7 @@ public partial class MainWindow : Window
             videos.Remove(job);
             knownPaths.Remove(job.Path);
             UpdateQueueLabel();
+            SaveSettings();
         }
     }
 
@@ -478,8 +490,87 @@ public partial class MainWindow : Window
         try { Process.Start(new ProcessStartInfo(job.OutputPath) { UseShellExecute = true }); }
         catch (Exception ex)
         {
-            MessageBox.Show(this, Loc.Get("OpenFolderError", ex.Message), AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, Loc.Get("OpenFileError", ex.Message), AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private void OpenItemFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: VideoJob job }) return;
+        if (string.IsNullOrEmpty(job.OutputPath)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{job.OutputPath}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, Loc.Get("OpenFileError", ex.Message), AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void Window_Activated(object? sender, EventArgs e)
+    {
+        // O Windows pode trocar de tema com o app aberto.
+        if (Theme.SystemPrefersDark() != Theme.IsDark)
+        {
+            Theme.Apply();
+            ApplyTitleBarTheme();
+        }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    /// <summary>Deixa a barra de título nativa escura quando o tema é escuro.</summary>
+    private void ApplyTitleBarTheme()
+    {
+        try
+        {
+            var handle = new WindowInteropHelper(this).Handle;
+            if (handle == IntPtr.Zero) return;
+            var value = Theme.IsDark ? 1 : 0;
+            DwmSetWindowAttribute(handle, 20, ref value, sizeof(int));
+        }
+        catch { }
+    }
+
+    private bool applyingPreset;
+
+    private void QuickPreset_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (applyingPreset) return;
+        if (QuickPresetBox.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        switch (tag)
+        {
+            case "wa720": ApplyPreset(1, 1, "16"); break;  // CRF 26, equilibrado, 16 MB
+            case "email": ApplyPreset(0, 0, "8"); break;   // CRF 30, rápido, 8 MB
+            case "archive": ApplyPreset(2, 2, ""); break;  // CRF 22, melhor, sem limite
+            case "high": ApplyPreset(3, 2, ""); break;     // CRF 18, melhor
+        }
+    }
+
+    private void ApplyPreset(int qualityIndex, int presetIndex, string targetSize)
+    {
+        applyingPreset = true;
+        try
+        {
+            QualityBox.SelectedIndex = qualityIndex;
+            PresetBox.SelectedIndex = presetIndex;
+            TargetSizeBox.Text = targetSize;
+        }
+        finally { applyingPreset = false; }
+    }
+
+    private void ManualSettings_Changed(object sender, RoutedEventArgs e)
+    {
+        if (applyingPreset) return;
+        if (QuickPresetBox.SelectedIndex > 0) QuickPresetBox.SelectedIndex = 0;
+    }
+
+    private void TargetSize_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (applyingPreset) return;
+        if (QuickPresetBox.SelectedIndex > 0) QuickPresetBox.SelectedIndex = 0;
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e)
@@ -488,6 +579,7 @@ public partial class MainWindow : Window
         videos.Clear();
         knownPaths.Clear();
         UpdateQueueLabel();
+        SaveSettings();
     }
 
     private void Folder_Click(object sender, RoutedEventArgs e)
@@ -676,6 +768,11 @@ public partial class MainWindow : Window
             reserved.Add(target);
         }
 
+        // Qualidade escolhida no item tem prioridade sobre a da fila.
+        var jobOptions = video.CrfOverride is { Length: > 0 } jobCrf && jobCrf != options.Crf
+            ? options with { Crf = jobCrf }
+            : options;
+
         SetVideo(video, JobPhase.Preparing, Loc.Get("Preparing"), 0);
         try
         {
@@ -695,7 +792,7 @@ public partial class MainWindow : Window
                 RedirectStandardError = true,
                 RedirectStandardOutput = true,
             };
-            foreach (var arg in BuildArguments(video, options, target, threads)) psi.ArgumentList.Add(arg);
+            foreach (var arg in BuildArguments(video, jobOptions, target, threads)) psi.ArgumentList.Add(arg);
 
             using var process = new Process { StartInfo = psi };
             if (!process.Start()) throw new InvalidOperationException(Loc.Get("FfmpegStart"));
@@ -1149,6 +1246,33 @@ public partial class MainWindow : Window
         public bool HasAudio => AudioCodec.Length > 0;
         public long OriginalBytes { get; }
         public List<ResolutionOption> Options { get; }
+
+        public sealed record QualityChoice(string Label, string? Crf);
+
+        public IReadOnlyList<QualityChoice> QualityChoices { get; } = new List<QualityChoice>
+        {
+            new(Loc.Get("QualityDefault"), null),
+            new(Loc.Get("Q30"), "30"),
+            new(Loc.Get("Q26"), "26"),
+            new(Loc.Get("Q22"), "22"),
+            new(Loc.Get("Q18"), "18"),
+        };
+
+        private QualityChoice? selectedQuality;
+
+        public QualityChoice SelectedQuality
+        {
+            get => selectedQuality ??= QualityChoices[0];
+            set
+            {
+                if (ReferenceEquals(selectedQuality, value)) return;
+                selectedQuality = value;
+                OnChanged();
+                OnChanged(nameof(CrfOverride));
+            }
+        }
+
+        public string? CrfOverride => selectedQuality?.Crf;
 
         public string OriginalResolution
         {

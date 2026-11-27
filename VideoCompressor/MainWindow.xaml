@@ -6,12 +6,12 @@
         Icon="Assets/app-icon.ico"
         Height="800" Width="1180" MinHeight="700" MinWidth="900"
         WindowStartupLocation="CenterScreen" WindowState="Maximized"
-        Closing="Window_Closing"
+        Closing="Window_Closing" Activated="Window_Activated"
         AllowDrop="True" DragOver="Window_DragOver" DragLeave="Window_DragLeave" Drop="Window_Drop"
         FontFamily="Segoe UI Variable Text, Segoe UI, Nirmala UI, Microsoft YaHei UI, Malgun Gothic, Yu Gothic UI"
         TextOptions.TextFormattingMode="Ideal"
         UseLayoutRounding="True"
-        Background="{StaticResource AppBackgroundBrush}">
+        Background="{DynamicResource AppBackgroundBrush}">
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
@@ -34,29 +34,29 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel Orientation="Horizontal">
-                <Border Width="46" Height="46" CornerRadius="14" Background="{StaticResource AccentBrush}"
+                <Border Width="46" Height="46" CornerRadius="14" Background="{DynamicResource AccentBrush}"
                         VerticalAlignment="Center" Effect="{StaticResource CardShadow}">
                     <Path Data="M18,13 L18,33 L34,23 Z" Fill="White" Stretch="Uniform"
                           Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="Fast Free Video Converter" FontSize="23" FontWeight="Bold"
-                               Foreground="{StaticResource InkBrush}"/>
+                               Foreground="{DynamicResource InkBrush}"/>
                     <TextBlock Text="{loc:T Subtitle}"
-                               FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
+                               FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
                 </StackPanel>
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock x:Name="VersionLabel" FontSize="11.5" FontWeight="SemiBold"
-                           Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center"
+                           Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"
                            Margin="0,0,12,0"/>
-                <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="20"
+                <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="20"
                         Padding="14,8" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="7" Height="7" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBlock x:Name="SimultaneousLabel" FontSize="12" FontWeight="SemiBold"
-                                   Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                                   Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -71,20 +71,20 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoftBrush}"
+                <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoftBrush}"
                         VerticalAlignment="Center">
-                    <Path Data="M8,6 L34,22 L8,38 Z" Fill="{StaticResource AccentBrush}" Stretch="Uniform"
+                    <Path Data="M8,6 L34,22 L8,38 Z" Fill="{DynamicResource AccentBrush}" Stretch="Uniform"
                           Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
 
                 <StackPanel Grid.Column="1" Margin="14,0,16,0" VerticalAlignment="Center">
                     <TextBlock Text="{loc:T SourceTitle}" FontSize="14" FontWeight="SemiBold"
-                               Foreground="{StaticResource InkBrush}"/>
+                               Foreground="{DynamicResource InkBrush}"/>
                     <TextBlock x:Name="InputLabel" Text="{loc:T NoVideo}" FontSize="12.5"
-                               Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0"
+                               Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0"
                                TextTrimming="CharacterEllipsis"/>
                     <TextBlock Text="{loc:T DragHint}"
-                               FontSize="11.5" Foreground="{StaticResource FaintBrush}" Margin="0,2,0,0"
+                               FontSize="11.5" Foreground="{DynamicResource FaintBrush}" Margin="0,2,0,0"
                                TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
 
@@ -107,8 +107,19 @@
 
             <Border Style="{StaticResource Card}" Padding="20,16">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource SectionLabel}" Text="{loc:T QualityTitle}"/>
-                    <ComboBox x:Name="QualityBox" SelectedIndex="1" Margin="0,9,0,0">
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{loc:T QuickPreset}"/>
+                    <ComboBox x:Name="QuickPresetBox" SelectedIndex="0" Margin="0,9,0,0"
+                              SelectionChanged="QuickPreset_Changed">
+                        <ComboBoxItem Content="{loc:T PresetCustom}" Tag="custom"/>
+                        <ComboBoxItem Content="{loc:T PresetWhatsApp}" Tag="wa720"/>
+                        <ComboBoxItem Content="{loc:T PresetEmail}" Tag="email"/>
+                        <ComboBoxItem Content="{loc:T PresetArchive}" Tag="archive"/>
+                        <ComboBoxItem Content="{loc:T PresetHigh}" Tag="high"/>
+                    </ComboBox>
+
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{loc:T QualityTitle}" Margin="0,12,0,0"/>
+                    <ComboBox x:Name="QualityBox" SelectedIndex="1" Margin="0,9,0,0"
+                              SelectionChanged="ManualSettings_Changed">
                         <ComboBoxItem Content="{loc:T Q30}" Tag="30"/>
                         <ComboBoxItem Content="{loc:T Q26}" Tag="26"/>
                         <ComboBoxItem Content="{loc:T Q22}" Tag="22"/>
@@ -124,8 +135,9 @@
 
                         <StackPanel>
                             <TextBlock Text="{loc:T Speed}" FontSize="11" FontWeight="SemiBold"
-                                       Foreground="{StaticResource FaintBrush}"/>
-                            <ComboBox x:Name="PresetBox" SelectedIndex="1" Margin="0,6,0,0">
+                                       Foreground="{DynamicResource FaintBrush}"/>
+                            <ComboBox x:Name="PresetBox" SelectedIndex="1" Margin="0,6,0,0"
+                                      SelectionChanged="ManualSettings_Changed">
                                 <ComboBoxItem Content="{loc:T SpeedFast}" Tag="veryfast"/>
                                 <ComboBoxItem Content="{loc:T SpeedBalanced}" Tag="medium"/>
                                 <ComboBoxItem Content="{loc:T SpeedBest}" Tag="slow"/>
@@ -134,9 +146,9 @@
 
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="{loc:T MaxSize}" FontSize="11" FontWeight="SemiBold"
-                                       Foreground="{StaticResource FaintBrush}"/>
+                                       Foreground="{DynamicResource FaintBrush}"/>
                             <TextBox x:Name="TargetSizeBox" Height="40" VerticalAlignment="Top" Margin="0,6,0,0"
-                                     ToolTip="{loc:T MaxSizeTip}"/>
+                                     ToolTip="{loc:T MaxSizeTip}" TextChanged="TargetSize_Changed"/>
                         </StackPanel>
                     </Grid>
 
@@ -189,12 +201,12 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Style="{StaticResource SectionLabel}" Text="{loc:T QueueTitle}" VerticalAlignment="Center"/>
                     <TextBlock x:Name="QueueStatus" Grid.Column="1" Text="" FontSize="12"
-                               FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"
+                               FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="620"/>
                 </Grid>
 
                 <TextBlock DockPanel.Dock="Top" Text="{loc:T QueueColumns}"
-                           FontSize="11" Foreground="{StaticResource FaintBrush}" Margin="0,0,0,4"/>
+                           FontSize="11" Foreground="{DynamicResource FaintBrush}" Margin="0,0,0,4"/>
 
                 <Grid>
                     <ListBox x:Name="VideoList" BorderThickness="0" Background="Transparent" Padding="0"
@@ -219,7 +231,7 @@
                         </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="{StaticResource SoftLineBrush}" BorderThickness="0,0,0,1" Padding="2,10">
+                                <Border BorderBrush="{DynamicResource SoftLineBrush}" BorderThickness="0,0,0,1" Padding="2,10">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>
@@ -229,36 +241,47 @@
 
                                         <!-- miniatura -->
                                         <Grid Width="84" Height="48" VerticalAlignment="Center">
-                                            <Border CornerRadius="8" Background="#EDF1F7"/>
-                                            <Path Data="M6,4 L26,16 L6,28 Z" Fill="#B9CDF5" Stretch="Uniform"
+                                            <Border CornerRadius="8" Background="{DynamicResource ThumbPlaceholderBrush}"/>
+                                            <Path Data="M6,4 L26,16 L6,28 Z" Fill="{DynamicResource ThumbGlyphBrush}" Stretch="Uniform"
                                                   Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             <Rectangle RadiusX="8" RadiusY="8" Fill="{Binding Thumbnail}"/>
                                         </Grid>
 
                                         <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding FileName}" FontSize="13" FontWeight="SemiBold"
-                                                       Foreground="{StaticResource InkBrush}" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource InkBrush}" TextTrimming="CharacterEllipsis"
                                                        ToolTip="{Binding Path}"/>
 
                                             <DockPanel Margin="0,6,0,0">
-                                                <ComboBox DockPanel.Dock="Right" Width="230"
-                                                          ItemsSource="{Binding Options}"
-                                                          SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
-                                                          IsEnabled="{Binding CanConfigure}">
-                                                    <ComboBox.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
-                                                        </DataTemplate>
-                                                    </ComboBox.ItemTemplate>
-                                                </ComboBox>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                    <ComboBox Width="150" ItemsSource="{Binding QualityChoices}"
+                                                              SelectedItem="{Binding SelectedQuality, Mode=TwoWay}"
+                                                              IsEnabled="{Binding CanConfigure}"
+                                                              ToolTip="{loc:T ItemQualityTip}" Margin="0,0,8,0">
+                                                        <ComboBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                                            </DataTemplate>
+                                                        </ComboBox.ItemTemplate>
+                                                    </ComboBox>
+                                                    <ComboBox Width="230" ItemsSource="{Binding Options}"
+                                                              SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
+                                                              IsEnabled="{Binding CanConfigure}">
+                                                        <ComboBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                                            </DataTemplate>
+                                                        </ComboBox.ItemTemplate>
+                                                    </ComboBox>
+                                                </StackPanel>
                                                 <TextBlock Text="{Binding OriginalResolution}" FontSize="12"
-                                                           Foreground="{StaticResource MutedBrush}"
+                                                           Foreground="{DynamicResource MutedBrush}"
                                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                                            Margin="0,0,12,0"/>
                                             </DockPanel>
 
                                             <TextBlock Text="{Binding Status}" FontSize="11.5"
-                                                       Foreground="{StaticResource MutedBrush}" Margin="0,7,0,0"
+                                                       Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{Binding ErrorDetail}"/>
 
                                             <ProgressBar Grid.Row="3" Margin="0,7,0,2" Minimum="0" Maximum="100"
@@ -273,6 +296,10 @@
                                                     HorizontalAlignment="Right" Margin="0,2,0,0"
                                                     Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}"
                                                     Click="OpenItem_Click"/>
+                                            <Button Style="{StaticResource LinkButton}" Content="{loc:T OpenInFolder}"
+                                                    HorizontalAlignment="Right" Margin="0,2,0,0"
+                                                    Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}"
+                                                    Click="OpenItemFolder_Click"/>
                                         </StackPanel>
                                     </Grid>
                                 </Border>
@@ -292,15 +319,15 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <Border Width="52" Height="52" CornerRadius="16" Background="{StaticResource AccentSoftBrush}"
+                        <Border Width="52" Height="52" CornerRadius="16" Background="{DynamicResource AccentSoftBrush}"
                                 HorizontalAlignment="Center">
-                            <Path Data="M6,4 L26,16 L6,28 Z" Fill="#B9CDF5" Stretch="Uniform" Width="16" Height="16"
+                            <Path Data="M6,4 L26,16 L6,28 Z" Fill="{DynamicResource ThumbGlyphBrush}" Stretch="Uniform" Width="16" Height="16"
                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock Text="{loc:T EmptyTitle}" FontSize="14" FontWeight="SemiBold"
-                                   Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+                                   Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,14,0,0"/>
                         <TextBlock Text="{loc:T EmptyHint}" FontSize="12.5"
-                                   Foreground="{StaticResource FaintBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                   Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Grid>
             </DockPanel>
@@ -314,7 +341,7 @@
             </Grid.ColumnDefinitions>
 
             <TextBlock Text="{loc:T FooterTip}"
-                       FontSize="12" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center"
+                       FontSize="12" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" Margin="0,0,16,0"/>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal">
