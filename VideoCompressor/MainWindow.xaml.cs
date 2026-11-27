@@ -76,6 +76,7 @@ public partial class MainWindow : Window
         var assembly = Assembly.GetExecutingAssembly();
         VersionLabel.Text = "v" + (assembly.GetName().Version?.ToString(3) ?? "0.0.1");
         VersionLabel.ToolTip = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        ApplyThemeSetting();
         UpdateQueueLabel();
         SourceInitialized += (_, _) => ApplyTitleBarTheme();
 
@@ -132,6 +133,7 @@ public partial class MainWindow : Window
         public int PresetIndex { get; set; } = 1;
         public string TargetSize { get; set; } = "";
         public bool UseGpu { get; set; } = true;
+        public string ThemeMode { get; set; } = "system";
         public string[] Queue { get; set; } = [];
         public string? GpuEncoder { get; set; }
         public DateTimeOffset? GpuProbedAt { get; set; }
@@ -168,6 +170,7 @@ public partial class MainWindow : Window
             settings.UseGpu = GpuCheck.IsChecked == true;
             settings.KeepOriginalWhenBigger = KeepOriginalCheck.IsChecked == true;
             settings.Queue = videos.Select(video => video.Path).ToArray();
+            settings.ThemeMode = ThemeModeFromIndex(ThemeBox.SelectedIndex);
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -510,12 +513,38 @@ public partial class MainWindow : Window
 
     private void Window_Activated(object? sender, EventArgs e)
     {
-        // O Windows pode trocar de tema com o app aberto.
-        if (Theme.SystemPrefersDark() != Theme.IsDark)
+        // No modo automático, acompanha uma troca de tema feita no Windows.
+        Theme.RefreshFromSystem();
+        ApplyTitleBarTheme();
+    }
+
+    private bool applyingTheme;
+
+    private static string ThemeModeFromIndex(int index) => index switch
+    {
+        1 => "light",
+        2 => "dark",
+        _ => "system",
+    };
+
+    private void ApplyThemeSetting()
+    {
+        applyingTheme = true;
+        try
         {
-            Theme.Apply();
-            ApplyTitleBarTheme();
+            ThemeBox.SelectedIndex = settings.ThemeMode switch { "light" => 1, "dark" => 2, _ => 0 };
         }
+        finally { applyingTheme = false; }
+
+        Theme.Apply(ThemeModeFromIndex(ThemeBox.SelectedIndex));
+    }
+
+    private void Theme_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (applyingTheme) return;
+        Theme.Apply(ThemeModeFromIndex(ThemeBox.SelectedIndex));
+        ApplyTitleBarTheme();
+        SaveSettings();
     }
 
     [DllImport("dwmapi.dll")]

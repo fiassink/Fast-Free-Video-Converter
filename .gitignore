@@ -12,3 +12,7 @@ ffmpeg-tools.zip
 # artefatos locais
 .freebuff/
 .cloud-attachments/
+.rel.sh
+.release.json
+.run.ps1
+.run-*.png

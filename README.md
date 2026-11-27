@@ -20,13 +20,13 @@ Most "video compressor" apps either upload your files to a server, watermark the
 - **HDR → SDR tone mapping** using `zscale` + `tonemap` (Hable), also when downscaling.
 - **Quick presets** — WhatsApp (720p, 16 MB), Email (8 MB), Archive (CRF 22) and High quality (CRF 18); picking one fills quality, speed and the MB limit, and any manual change goes back to *Custom*.
 - **Quality control** by CRF (18 / 22 / 26 / 30) plus speed presets (fast, balanced, best quality), with a **per-file quality** choice that overrides the queue value.
-- **Light and dark theme** — follows the Windows app theme, including the title bar, and switches live while the app is open.
+- **Light and dark theme** — pick *Automatic*, *Light* or *Dark* in the header; by default it follows the Windows app theme, title bar included, and switches live while the app is open.
 - **Target file size** in MB — computes the video bitrate so the result fits the limit.
 - **Before/after comparison** per file and a total for the run; optional *keep the original if the result would be bigger*.
 - **Drag & drop** files or whole folders; thumbnails are generated for every item in the queue, and the queue comes back on the next launch.
 - **Localized UI in 11 languages**, following the Windows display language, with right-to-left layout for Arabic and Urdu.
 - **Version on screen** — the header shows the running build (`v0.0.1`); the full version, including the commit it was built from, is in the tooltip.
-- **Remembers your settings** (folder, quality, speed, target size, GPU and keep-original) in `%APPDATA%\FastFreeVideoConverter\settings.json`.
+- **Remembers your settings** (folder, quality, speed, target size, GPU, keep-original, theme and queue) in `%APPDATA%\FastFreeVideoConverter\settings.json`.
 - **Taskbar progress** while converting, flashing taskbar button when the batch ends.
 - **Disk space check** before starting, based on the size of the selected files.
 - **Clear failure messages** — the last lines of FFmpeg's stderr are shown instead of a bare exit code.

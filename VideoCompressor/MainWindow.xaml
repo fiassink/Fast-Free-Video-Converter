@@ -48,6 +48,12 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <ComboBox x:Name="ThemeBox" Width="158" Height="32" FontSize="12" Margin="0,0,10,0"
+                          VerticalAlignment="Center" SelectionChanged="Theme_Changed">
+                    <ComboBoxItem Content="{loc:T ThemeSystem}" Tag="system"/>
+                    <ComboBoxItem Content="{loc:T ThemeLight}" Tag="light"/>
+                    <ComboBoxItem Content="{loc:T ThemeDark}" Tag="dark"/>
+                </ComboBox>
                 <TextBlock x:Name="VersionLabel" FontSize="11.5" FontWeight="SemiBold"
                            Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"
                            Margin="0,0,12,0"/>

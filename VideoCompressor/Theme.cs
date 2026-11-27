@@ -42,6 +42,9 @@ public static class Theme
 
     public static bool IsDark { get; private set; }
 
+    /// <summary>Preferência do usuário: "system", "light" ou "dark".</summary>
+    public static string Mode { get; private set; } = "system";
+
     /// <summary>Lê a preferência "aplicativos no modo escuro" do Windows.</summary>
     public static bool SystemPrefersDark()
     {
@@ -54,11 +57,18 @@ public static class Theme
         catch { return false; }
     }
 
-    /// <summary>Aplica a paleta correspondente ao tema atual do sistema.</summary>
-    public static void Apply()
+    /// <summary>Reaplica o tema só quando o modo é automático e o Windows mudou.</summary>
+    public static void RefreshFromSystem()
+    {
+        if (Mode == "system" && SystemPrefersDark() != IsDark) Apply();
+    }
+
+    /// <summary>Aplica a paleta do modo escolhido (automático, claro ou escuro).</summary>
+    public static void Apply(string? mode = null)
     {
         if (Application.Current is not { } app) return;
-        var dark = SystemPrefersDark();
+        if (mode is not null) Mode = mode;
+        var dark = Mode == "dark" || (Mode == "system" && SystemPrefersDark());
         IsDark = dark;
 
         foreach (var (key, chances) in Palette)
