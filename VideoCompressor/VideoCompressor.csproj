@@ -8,7 +8,8 @@
     <UseWPF>true</UseWPF>
     <AssemblyTitle>Fast Free Video Converter</AssemblyTitle>
     <Product>Fast Free Video Converter</Product>
-    <Version>1.1.0</Version>
+    <Version>0.0.1</Version>
+    <FileVersion>0.0.1.0</FileVersion>
     <ApplicationIcon>Assets\app-icon.ico</ApplicationIcon>
   </PropertyGroup>
 

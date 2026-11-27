@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -58,6 +59,7 @@ public partial class MainWindow : Window
     private VideoJob[] snapshot = [];
     private Task? runTask;
     private string? gpuEncoder;
+    private CancellationTokenSource? probeCts;
     private volatile bool cancelRequested;
     private bool busy;
 
@@ -71,6 +73,9 @@ public partial class MainWindow : Window
         LoadSettings();
         FlowDirection = Loc.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         SimultaneousLabel.Text = Loc.Get("Simultaneous", ParallelJobs, Cores, DefaultThreads);
+        var assembly = Assembly.GetExecutingAssembly();
+        VersionLabel.Text = "v" + (assembly.GetName().Version?.ToString(3) ?? "0.0.1");
+        VersionLabel.ToolTip = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         UpdateQueueLabel();
 
         Loaded += async (_, _) => await DetectGpuAsync();
@@ -119,6 +124,8 @@ public partial class MainWindow : Window
         public int PresetIndex { get; set; } = 1;
         public string TargetSize { get; set; } = "";
         public bool UseGpu { get; set; } = true;
+        public string? GpuEncoder { get; set; }
+        public DateTimeOffset? GpuProbedAt { get; set; }
         public bool KeepOriginalWhenBigger { get; set; } = true;
     }
 
@@ -168,6 +175,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Um resultado recente (7 dias) evita repetir os testes de encoder a cada abertura.
+        if (settings.GpuProbedAt is { } probedAt && DateTimeOffset.Now - probedAt < TimeSpan.FromDays(7))
+        {
+            gpuEncoder = string.IsNullOrEmpty(settings.GpuEncoder) ? null : settings.GpuEncoder;
+            ApplyGpuState();
+            return;
+        }
+
         var found = await Task.Run(async () =>
         {
             foreach (var encoder in new[] { "h264_nvenc", "h264_qsv", "h264_amf" })
@@ -176,9 +191,17 @@ public partial class MainWindow : Window
         });
 
         gpuEncoder = found;
-        GpuCheck.IsEnabled = found is not null;
-        GpuCheck.IsChecked = found is not null && settings.UseGpu;
-        GpuHint.Text = found switch
+        settings.GpuEncoder = found ?? "";
+        settings.GpuProbedAt = DateTimeOffset.Now;
+        SaveSettings();
+        ApplyGpuState();
+    }
+
+    private void ApplyGpuState()
+    {
+        GpuCheck.IsEnabled = !busy && gpuEncoder is not null;
+        GpuCheck.IsChecked = gpuEncoder is not null && settings.UseGpu;
+        GpuHint.Text = gpuEncoder switch
         {
             "h264_nvenc" => Loc.Get("GpuNvidia"),
             "h264_qsv" => Loc.Get("GpuIntel"),
@@ -239,7 +262,7 @@ public partial class MainWindow : Window
         {
             sum += video.Progress;
             if (video.Progress >= 100) done++;
-            else if (video.Status.StartsWith("Convertendo", StringComparison.Ordinal) || video.Status.StartsWith("Preparando", StringComparison.Ordinal)) active++;
+            else if (video.Phase is JobPhase.Converting or JobPhase.Preparing) active++;
         }
         var percent = (int)Math.Round(sum / total);
         if (TaskbarItemInfo is not null)
@@ -252,10 +275,11 @@ public partial class MainWindow : Window
             : Loc.Get("OverallProgressIdle", done, total, percent);
     }
 
-    private void SetVideo(VideoJob video, string status, double progress)
+    private void SetVideo(VideoJob video, JobPhase phase, string status, double progress)
     {
         Post(() =>
         {
+            video.Phase = phase;
             video.Status = status;
             video.Progress = progress;
             UpdateOverall();
@@ -278,11 +302,18 @@ public partial class MainWindow : Window
     {
         var ok = !busy && e.Data.GetDataPresent(DataFormats.FileDrop);
         e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
+        DropOverlay.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
         e.Handled = true;
+    }
+
+    private void Window_DragLeave(object sender, DragEventArgs e)
+    {
+        DropOverlay.Visibility = Visibility.Collapsed;
     }
 
     private async void Window_Drop(object sender, DragEventArgs e)
     {
+        DropOverlay.Visibility = Visibility.Collapsed;
         if (busy || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] dropped) return;
 
@@ -311,10 +342,13 @@ public partial class MainWindow : Window
         var paths = incoming.Where(File.Exists).Where(knownPaths.Add).ToArray();
         if (paths.Length == 0) return;
 
-        SetBusy(true, allowCancel: false);
+        SetBusy(true, allowCancel: true);
         var previousContent = ChooseButton.Content;
         var ignored = new List<string>();
         var probed = new int[1];
+        using var probeCancel = new CancellationTokenSource();
+        probeCts = probeCancel;
+        var token = probeCancel.Token;
         try
         {
             var jobs = new VideoJob?[paths.Length];
@@ -323,11 +357,13 @@ public partial class MainWindow : Window
             if (paths.Length > 1) ChooseButton.Content = Loc.Get("Reading", 0, paths.Length);
             await Task.WhenAll(paths.Select((path, index) => Task.Run(async () =>
             {
-                await gate.WaitAsync();
+                await gate.WaitAsync(token);
                 VideoInfo? info;
-                try { info = await ProbeAsync(path, ffmpeg); }
+                try { info = await ProbeAsync(path, ffmpeg, token); }
                 catch { info = null; }
                 finally { gate.Release(); }
+
+                if (token.IsCancellationRequested) return;
 
                 if (info is { } found) jobs[index] = new VideoJob(path, found);
                 else
@@ -339,7 +375,7 @@ public partial class MainWindow : Window
                 var current = Interlocked.Increment(ref probed[0]);
                 if (paths.Length > 1)
                     Post(() => ChooseButton.Content = Loc.Get("Reading", current, paths.Length));
-            })));
+            }, token)));
 
             foreach (var job in jobs)
             {
@@ -357,12 +393,18 @@ public partial class MainWindow : Window
                     AppName, MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
+        catch (OperationCanceledException)
+        {
+            // Leitura interrompida: os arquivos não entraram na fila, então libera os caminhos.
+            foreach (var path in paths) knownPaths.Remove(path);
+        }
         catch (Exception ex)
         {
             MessageBox.Show(this, Loc.Get("ReadError", ex.Message), AppName, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
+            probeCts = null;
             ChooseButton.Content = previousContent;
             SetBusy(false, allowCancel: false);
             UpdateQueueLabel();
@@ -426,6 +468,17 @@ public partial class MainWindow : Window
             videos.Remove(job);
             knownPaths.Remove(job.Path);
             UpdateQueueLabel();
+        }
+    }
+
+    private void OpenItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: VideoJob job }) return;
+        if (string.IsNullOrEmpty(job.OutputPath) || !File.Exists(job.OutputPath)) return;
+        try { Process.Start(new ProcessStartInfo(job.OutputPath) { UseShellExecute = true }); }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, Loc.Get("OpenFolderError", ex.Message), AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -501,16 +554,24 @@ public partial class MainWindow : Window
             return;
         }
 
+        var targetMb = ParseTargetSize();
+        if (targetMb is null && TargetSizeBox.Text.Trim().Length > 0)
+        {
+            MessageBox.Show(this, Loc.Get("InvalidSize"), AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
         var options = new EncodeOptions(
             QualityBox.SelectedItem is ComboBoxItem { Tag: string crf } ? crf : "26",
             PresetBox.SelectedItem is ComboBoxItem { Tag: string preset } ? preset : "medium",
-            ParseTargetSize(),
+            targetMb,
             GpuCheck.IsChecked == true ? gpuEncoder : null,
             KeepOriginalCheck.IsChecked == true);
 
         snapshot = videos.ToArray();
         foreach (var video in snapshot)
         {
+            video.Phase = JobPhase.Queued;
             video.Status = Loc.Get("Queued");
             video.Progress = 0;
             video.ErrorDetail = "";
@@ -549,9 +610,9 @@ public partial class MainWindow : Window
             {
                 foreach (var video in snapshot)
                 {
-                    if (video.Status != Loc.Get("Queued")) continue;
+                    if (video.Phase != JobPhase.Queued) continue;
                     Interlocked.Increment(ref state.Cancelled);
-                    SetVideo(video, "Cancelado", 0);
+                    SetVideo(video, JobPhase.Cancelled, Loc.Get("Cancelled"), 0);
                 }
             }
             SetBusy(false, allowCancel: false);
@@ -603,7 +664,7 @@ public partial class MainWindow : Window
         if (cancelRequested)
         {
             Interlocked.Increment(ref state.Cancelled);
-            SetVideo(video, Loc.Get("Cancelled"), 0);
+            SetVideo(video, JobPhase.Cancelled, Loc.Get("Cancelled"), 0);
             return;
         }
 
@@ -615,7 +676,7 @@ public partial class MainWindow : Window
             reserved.Add(target);
         }
 
-        SetVideo(video, Loc.Get("Preparing"), 0);
+        SetVideo(video, JobPhase.Preparing, Loc.Get("Preparing"), 0);
         try
         {
             if (!File.Exists(video.Path))
@@ -623,7 +684,7 @@ public partial class MainWindow : Window
                 TryDelete(target);
                 Interlocked.Increment(ref state.Failed);
                 Post(() => video.ErrorDetail = Loc.Get("FileMissingDetail"));
-                SetVideo(video, Loc.Get("FileMissing"), 0);
+                SetVideo(video, JobPhase.Failed, Loc.Get("FileMissing"), 0);
                 return;
             }
 
@@ -641,7 +702,7 @@ public partial class MainWindow : Window
             lock (processLock) activeProcesses.Add(process);
             try
             {
-                SetVideo(video, Loc.Get("Converting", 0), 0);
+                SetVideo(video, JobPhase.Converting, Loc.Get("Converting", 0), 0);
 
                 // Guarda as últimas linhas do FFmpeg para explicar falhas ao usuário.
                 var errors = new Queue<string>();
@@ -676,7 +737,7 @@ public partial class MainWindow : Window
                     var suffix = speed > 0
                         ? Loc.Get("ProgressSuffix", speed, EtaText(video.Duration * (1 - percent / 100d) / speed))
                         : "";
-                    SetVideo(video, Loc.Get("Converting", $"{percent:0}") + suffix, percent);
+                    SetVideo(video, JobPhase.Converting, Loc.Get("Converting", $"{percent:0}") + suffix, percent);
                 }
 
                 await process.WaitForExitAsync();
@@ -687,7 +748,7 @@ public partial class MainWindow : Window
                 {
                     TryDelete(target);
                     Interlocked.Increment(ref state.Cancelled);
-                    SetVideo(video, Loc.Get("Cancelled"), 0);
+                    SetVideo(video, JobPhase.Cancelled, Loc.Get("Cancelled"), 0);
                 }
                 else if (exitCode == 0)
                 {
@@ -697,14 +758,15 @@ public partial class MainWindow : Window
                     {
                         TryDelete(target);
                         Interlocked.Increment(ref state.Kept);
-                        SetVideo(video, Loc.Get("KeptOriginal", HumanSize(size), HumanSize(source)), 100);
+                        SetVideo(video, JobPhase.KeptOriginal, Loc.Get("KeptOriginal", HumanSize(size), HumanSize(source)), 100);
                     }
                     else
                     {
                         Interlocked.Increment(ref state.Succeeded);
                         Interlocked.Add(ref state.SourceBytes, source);
                         Interlocked.Add(ref state.OutputBytes, size);
-                        SetVideo(video, Loc.Get("Completed", HumanSize(source), HumanSize(size), DeltaText(source, size)), 100);
+                        video.OutputPath = target;
+                        SetVideo(video, JobPhase.Completed, Loc.Get("Completed", HumanSize(source), HumanSize(size), DeltaText(source, size)), 100);
                     }
                 }
                 else
@@ -715,7 +777,7 @@ public partial class MainWindow : Window
                     lock (errors) detail = string.Join("\n", errors.Where(l => !l.StartsWith("frame=", StringComparison.Ordinal)));
                     var text = Trim(detail);
                     Post(() => video.ErrorDetail = text);
-                    SetVideo(video, Loc.Get("ConvertFailed", exitCode), 0);
+                    SetVideo(video, JobPhase.Failed, Loc.Get("ConvertFailed", exitCode), 0);
                 }
             }
             finally
@@ -728,12 +790,15 @@ public partial class MainWindow : Window
             TryDelete(target);
             Interlocked.Increment(ref state.Failed);
             Post(() => video.ErrorDetail = ex.Message);
-            SetVideo(video, Loc.Get("Failed", ex.Message), 0);
+            SetVideo(video, JobPhase.Failed, Loc.Get("Failed", ex.Message), 0);
         }
     }
 
     private void ShowSummary(RunState state)
     {
+        // Aplica os últimos status postados pelos trabalhadores antes de montar o resumo.
+        Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+
         var parts = new List<string> { Loc.Get("Done", state.Succeeded) };
         if (state.Kept > 0) parts.Add(Loc.Get("Kept", state.Kept));
         if (state.Failed > 0) parts.Add(Loc.Get("Failures", state.Failed));
@@ -751,7 +816,7 @@ public partial class MainWindow : Window
 
         if (!IsActive) FlashTaskbar();
 
-        var failures = snapshot.Where(v => v.Status.StartsWith("Falha", StringComparison.Ordinal)).Take(4).ToArray();
+        var failures = snapshot.Where(v => v.Phase == JobPhase.Failed).Take(4).ToArray();
         if (failures.Length == 0) return;
 
         var detail = string.Join("\n\n", failures.Select(v =>
@@ -886,12 +951,13 @@ public partial class MainWindow : Window
 
     private static string Trim(string text) => text.Length <= 600 ? text : text[^600..];
 
-    private static async Task<VideoInfo?> ProbeAsync(string file, string ffmpeg)
+    private static async Task<VideoInfo?> ProbeAsync(string file, string ffmpeg, CancellationToken outer = default)
     {
         var psi = new ProcessStartInfo(ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
         foreach (var arg in new[] { "-hide_banner", "-nostdin", "-i", file }) psi.ArgumentList.Add(arg);
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
         using var process = Process.Start(psi);
         if (process is null) return null;
         try
@@ -996,6 +1062,7 @@ public partial class MainWindow : Window
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
         cancelRequested = true;
+        probeCts?.Cancel();
         KillAll();
     }
 
@@ -1061,6 +1128,7 @@ public partial class MainWindow : Window
     public sealed class VideoJob : INotifyPropertyChanged
     {
         private double progress;
+        private JobPhase phase = JobPhase.Queued;
         private string status = Loc.Get("Queued");
         private string errorDetail = "";
         private bool canConfigure = true;
@@ -1118,6 +1186,16 @@ public partial class MainWindow : Window
             set { if (canConfigure == value) return; canConfigure = value; OnChanged(); }
         }
 
+        public JobPhase Phase
+        {
+            get => phase;
+            set { if (phase == value) return; phase = value; OnChanged(); OnChanged(nameof(CanOpen)); }
+        }
+
+        public bool CanOpen => phase is JobPhase.Completed;
+
+        public string? OutputPath { get; set; }
+
         public string ErrorDetail
         {
             get => errorDetail;
@@ -1167,6 +1245,17 @@ public partial class MainWindow : Window
 
         private void OnChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
+}
+
+public enum JobPhase
+{
+    Queued,
+    Preparing,
+    Converting,
+    Completed,
+    KeptOriginal,
+    Failed,
+    Cancelled,
 }
 
 public readonly record struct VideoInfo(

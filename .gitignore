@@ -7,6 +7,7 @@ obj/
 # FFmpeg (158 MB — acima do limite de 100 MB por arquivo do GitHub)
 tools/
 VideoCompressor.exe
+ffmpeg-tools.zip
 
 # artefatos locais
 .freebuff/

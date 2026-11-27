@@ -7,11 +7,15 @@
         Height="800" Width="1180" MinHeight="700" MinWidth="900"
         WindowStartupLocation="CenterScreen" WindowState="Maximized"
         Closing="Window_Closing"
-        AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop"
+        AllowDrop="True" DragOver="Window_DragOver" DragLeave="Window_DragLeave" Drop="Window_Drop"
         FontFamily="Segoe UI Variable Text, Segoe UI, Nirmala UI, Microsoft YaHei UI, Malgun Gothic, Yu Gothic UI"
         TextOptions.TextFormattingMode="Ideal"
         UseLayoutRounding="True"
         Background="{StaticResource AppBackgroundBrush}">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+    </Window.Resources>
 
     <Grid Margin="30,22,30,22">
         <Grid.RowDefinitions>
@@ -43,14 +47,19 @@
                 </StackPanel>
             </StackPanel>
 
-            <Border Grid.Column="1" Background="{StaticResource AccentSoftBrush}" CornerRadius="20"
-                    Padding="14,8" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="7" Height="7" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBlock x:Name="SimultaneousLabel" FontSize="12" FontWeight="SemiBold"
-                               Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Border>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="VersionLabel" FontSize="11.5" FontWeight="SemiBold"
+                           Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center"
+                           Margin="0,0,12,0"/>
+                <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="20"
+                        Padding="14,8" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="7" Height="7" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="SimultaneousLabel" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </Grid>
 
         <!-- Origem -->
@@ -256,10 +265,15 @@
                                                          Value="{Binding Progress, Mode=OneWay}"/>
                                         </StackPanel>
 
-                                        <Button Grid.Column="2" VerticalAlignment="Top" Style="{StaticResource GhostButton}"
-                                                Content="{loc:T Remove}"
-                                                ToolTip="{loc:T RemoveTip}"
-                                                IsEnabled="{Binding CanConfigure}" Click="RemoveItem_Click"/>
+                                                                                <StackPanel Grid.Column="2" VerticalAlignment="Top">
+                                            <Button Style="{StaticResource GhostButton}" Content="{loc:T Remove}"
+                                                    ToolTip="{loc:T RemoveTip}" HorizontalAlignment="Right"
+                                                    IsEnabled="{Binding CanConfigure}" Click="RemoveItem_Click"/>
+                                            <Button Style="{StaticResource LinkButton}" Content="{loc:T OpenFile}"
+                                                    HorizontalAlignment="Right" Margin="0,2,0,0"
+                                                    Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}"
+                                                    Click="OpenItem_Click"/>
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -310,5 +324,12 @@
                         Padding="26,12" Click="Start_Click"/>
             </StackPanel>
         </Grid>
+
+        <!-- Aviso de soltar arquivos -->
+        <Border x:Name="DropOverlay" Grid.RowSpan="5" Background="#D92563EB" CornerRadius="14"
+                Visibility="Collapsed" IsHitTestVisible="False">
+            <TextBlock Text="{loc:T DropHere}" FontSize="20" FontWeight="Bold" Foreground="White"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
     </Grid>
 </Window>

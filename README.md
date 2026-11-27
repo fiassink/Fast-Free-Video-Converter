@@ -23,6 +23,7 @@ Most "video compressor" apps either upload your files to a server, watermark the
 - **Before/after comparison** per file and a total for the run; optional *keep the original if the result would be bigger*.
 - **Drag & drop** files or whole folders; thumbnails are generated for every item in the queue.
 - **Localized UI in 11 languages**, following the Windows display language, with right-to-left layout for Arabic and Urdu.
+- **Version on screen** — the header shows the running build (`v0.0.1`); the full version, including the commit it was built from, is in the tooltip.
 - **Remembers your settings** (folder, quality, speed, target size, GPU and keep-original) in `%APPDATA%\FastFreeVideoConverter\settings.json`.
 - **Taskbar progress** while converting, flashing taskbar button when the batch ends.
 - **Disk space check** before starting, based on the size of the selected files.
@@ -56,6 +57,8 @@ Fast Free Video Converter/
 ```
 
 Without the folder the app still opens and shows the exact path it expects.
+
+The [releases page](https://github.com/fiassink/Fast-Free-Video-Converter/releases) also has `ffmpeg-tools.zip` with this exact layout: extract it into the folder that contains `VideoCompressor.exe` and the `tools` folder appears ready to use.
 
 ## Build and run
 
